@@ -9,7 +9,7 @@
 // and to complain on stderr if the picture ever breaks a contest limit.
 // The copy itself never changes in response to a warning.
 
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,9 +22,29 @@ const picturePath = join(here, "entry.png");
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 const outPath = join(outDir, "entry.png");
 
+// Fail loudly rather than silently if the picture is missing: a run
+// with no entry.png has nothing to grade, and an explicit error beats
+// an empty output folder when a human reads the log afterwards.
+if (!existsSync(picturePath)) {
+  console.error(`entry.png missing beside main.ts: ${picturePath}`);
+  process.exit(1);
+}
+
 // The copy. mkdir first so the dry run works on a fresh machine.
 mkdirSync(outDir, { recursive: true });
 copyFileSync(picturePath, outPath);
+
+// Prove the copy landed whole: the output must be exactly as long as
+// the source. A short write on a full disk would otherwise pass as a
+// truncated picture that no header check on the source would catch.
+const copied = readFileSync(outPath);
+const source = readFileSync(picturePath);
+if (copied.length !== source.length) {
+  console.error(
+    `copy mismatch: wrote ${copied.length} of ${source.length} bytes`,
+  );
+  process.exit(1);
+}
 
 // The self-check. Contest limits: at most 1 MiB (1048576 bytes), at
 // most 1024 x 1024 pixels, and the bytes must be a real PNG or JPEG —
